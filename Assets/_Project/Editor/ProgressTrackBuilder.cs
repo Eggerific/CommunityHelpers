@@ -22,6 +22,8 @@ namespace CommunityHelpers.EditorTools
         public const float SegmentLength = 0.06f;
         private const float SegmentDepth = 0.004f;
         private const float SocketSpacing = 0.036f, StarSize = 0.016f;
+        // Star spots per helper: Tool, Workplace, AI (all of the helper's AI cards judged).
+        private const int MaxStars = 3;
         private const float TableHalfWidth = 0.9f;
 
         /// <param name="matTop">Height of the lane mats' top surface.</param>
@@ -55,11 +57,12 @@ namespace CommunityHelpers.EditorTools
             float width = laneSpacing - 0.008f;
             FlatSlab("Strip", seg, width, SegmentLength, SegmentDepth, Mat("TrackStrip", UIColors.Roof));
 
-            string[] kinds = { "Tool", "Workplace", "AI" };
             var empty = UIColors.Muted;
-            for (int k = 0; k < 3; k++)
+            view.sockets = new Transform[MaxStars];
+            view.stars = new Transform[MaxStars];
+            for (int k = 0; k < MaxStars; k++)
             {
-                var socket = Group("Socket_" + kinds[k], seg, new Vector3((k - 1) * SocketSpacing, SegmentDepth, 0));
+                var socket = Group("Socket_" + k, seg, new Vector3((k - 1) * SocketSpacing, SegmentDepth, 0));
                 FlatStar("Empty", socket, StarSize, empty, 0f);
                 // The gold star that flies in from the slot. Sits on top of the empty one.
                 view.sockets[k] = socket;

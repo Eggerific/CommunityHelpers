@@ -9,7 +9,8 @@ namespace CommunityHelpers
     /// when a card lands on the wrong slot, the helper it belongs to walks up to the window, faces the
     /// player, and talks in a speech bubble while Robo points at them. The first wrong try for a card gets
     /// its clue; every try after that gets its helping hand (HintBook). They walk off when that card goes in
-    /// its right slot, or after <see cref="hintSeconds"/>.
+    /// its right slot (or a false AI card goes on the discard pile), or after <see cref="hintSeconds"/>.
+    /// AI Suggestion cards: the helper the card is about gives the hint (AiSuggestion.helper / hintKey).
     /// Only the helpers in this game (3 in Quick play, 6 in Full) are outside. At the end of the round
     /// everyone turns to the window and cheers.
     /// Built by TownPeopleBuilder.
@@ -49,9 +50,9 @@ namespace CommunityHelpers
             if (game != null)
             {
                 game.WrongCard += OnWrongCard;
+                game.Scored += OnScored;
                 game.Finished += OnFinished;
             }
-            CardScript.Placed += OnPlaced;
         }
 
         private void OnDisable()
@@ -59,9 +60,9 @@ namespace CommunityHelpers
             if (game != null)
             {
                 game.WrongCard -= OnWrongCard;
+                game.Scored -= OnScored;
                 game.Finished -= OnFinished;
             }
-            CardScript.Placed -= OnPlaced;
         }
 
         private void Start()
@@ -91,7 +92,7 @@ namespace CommunityHelpers
             _wrongTries[card] = ++tries;
             string text = "...";
             AudioClip voice = null;
-            if (hints != null) hints.Get(card.cardCategory, tries, out text, out voice);
+            if (hints != null) hints.Get(AiSuggestion.HintKeyOf(card), tries, out text, out voice);
 
             // Someone else is talking about a different card: they step back.
             if (_talking != null && _talking != walker) _talking.StopTalking();
@@ -108,8 +109,11 @@ namespace CommunityHelpers
             if (robo != null) robo.PointAt(walker.Head);
         }
 
-        /// <summary>A card went in its right slot: its helper outside reacts (after any hint about it ends).</summary>
-        private void OnPlaced(CardScript card, CardPlaceSlot slot)
+        /// <summary>
+        /// A right call (a card in its slot, or a false AI card on the discard pile): its helper outside reacts
+        /// (after any hint about it ends).
+        /// </summary>
+        private void OnScored(CardScript card)
         {
             if (card == _hintCard) EndHint(happy: true); // the helper at the window nods, then walks on
             var walker = WalkerFor(card);
@@ -136,9 +140,8 @@ namespace CommunityHelpers
 
         private TownWalker WalkerFor(CardScript card)
         {
-            if (card == null || string.IsNullOrEmpty(card.cardCategory)) return null;
-            int slash = card.cardCategory.IndexOf('/');
-            string helper = slash >= 0 ? card.cardCategory.Substring(0, slash) : card.cardCategory;
+            string helper = AiSuggestion.HelperOf(card);
+            if (string.IsNullOrEmpty(helper)) return null;
             foreach (var h in helpers)
                 if (h.helper == helper && h.walker != null && h.walker.isActiveAndEnabled) return h.walker;
             return null;
@@ -163,9 +166,15 @@ namespace CommunityHelpers
             // Editor shortcut: H = a hint for a random card in the game (as if it was dropped on a wrong slot).
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb == null || !kb.hKey.wasPressedThisFrame || table == null) return;
-            var lane = table.Lanes[UnityEngine.Random.Range(0, Mathf.Max(1, table.ActiveLaneCount))];
-            var card = UnityEngine.Random.value < 0.5f ? lane.toolCard : lane.workplaceCard;
-            if (card != null && !card.IsLocked) OnWrongCard(card, null);
+            var pool = new List<CardScript>();
+            for (int i = 0; i < table.ActiveLaneCount; i++)
+            {
+                pool.Add(table.Lanes[i].toolCard);
+                pool.Add(table.Lanes[i].workplaceCard);
+            }
+            pool.AddRange(table.AiCards);
+            pool.RemoveAll(c => c == null || c.IsLocked);
+            if (pool.Count > 0) OnWrongCard(pool[UnityEngine.Random.Range(0, pool.Count)], null);
         }
 #endif
     }

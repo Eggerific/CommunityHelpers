@@ -19,6 +19,8 @@ namespace CommunityHelpers.EditorTools
     /// "Helper/Kind", e.g. "Doctor/Tool"); "Visual" child = the FBX, auto-oriented (art face-up, top of the
     /// art pointing away from the seat) and scaled to <see cref="CardLength"/>; "Grab" child = controller +
     /// hand grab interactables.
+    /// AI Suggestion cards (<see cref="AiCatalog"/>) are built the same way, plus an AiSuggestion component.
+    /// A true card's category is "Helper/AI" (its helper's AI slot takes it); a false card's is "Discard".
     /// Safe to re-run: prefabs are overwritten in place (same GUIDs).
     /// </summary>
     public static class CardDesignsBuilder
@@ -42,7 +44,7 @@ namespace CommunityHelpers.EditorTools
         // its helper, tool and workplace card models.
         public static readonly (string helper, string[] fbx)[] Catalog =
         {
-            ("Firefighter", new[] { "Assets/CardS/FireFighter/Firefighter_card.fbx", "Assets/CardS/Tool for firefighter/Tool for firefighter.fbx", "Assets/CardS/WP Firefighter/WP Firefighter.fbx" }),
+            ("Firefighter", new[] { "Assets/CardS/FireFighter/fireFighter.fbx", "Assets/CardS/Tool for firefighter/Tool for firefighter.fbx", "Assets/CardS/WP Firefighter/WP Firefighter.fbx" }),
             ("Doctor", new[] { "Assets/CardS/Doctor/DR card.fbx", "Assets/CardS/Tool for DR/DR_tool.fbx", "Assets/CardS/WP DR/WP DR.fbx" }),
             ("Librarian", new[] { "Assets/CardS/Librarian/Librarian_card.fbx", "Assets/CardS/Tool for Lib/Tool for Lib.fbx", "Assets/CardS/WP Libririan/WP Libririan.fbx" }),
             ("PoliceOfficer", new[] { "Assets/CardS/Police officer/Police_card.fbx", "Assets/CardS/Tool for Police/Tool for Police.fbx", "Assets/CardS/WP Police Station/Workplace_police.fbx" }),
@@ -57,6 +59,29 @@ namespace CommunityHelpers.EditorTools
             public GameObject prefab;
         }
 
+        // AI Suggestion cards (Van's art, Nov 21): one true card per helper and some false ones.
+        // key: names the prefab and the false card's HintBook entry ("Doctor/AI/MailBag"); the true card's
+        // entry is just "Doctor/AI". says: what the card's art says.
+        public static readonly (string helper, bool isTrue, string key, string fbx, string says)[] AiCatalog =
+        {
+            ("Firefighter", true, "Hydrant", "Assets/CardS/AI_SUGG_fire_true/AI_SUGG_fire_true.fbx", "A firefighter uses a fire hydrant"),
+            ("Firefighter", false, "School", "Assets/CardS/AI_SUGG_Fire_FAIL/AI_SUGG_Fire_FAIL.fbx", "A firefighter works at school"),
+            ("Doctor", true, "Hospital", "Assets/CardS/AI_DR_TRUE/AI_DR_TRUE.fbx", "A doctor works at a hospital clinic"),
+            ("Doctor", false, "MailBag", "Assets/CardS/AI_SUGG_DR_fail/AI_SUGG_DR_fail.fbx", "A doctor uses a mail bag"),
+            ("Librarian", true, "FindBooks", "Assets/CardS/AI_LIB_TRUE/AI_LIB_TRUE.fbx", "A librarian helps you find books"),
+            ("Librarian", false, "Fires", "Assets/CardS/AI_LIB_FAIL/AI_LIB_FAIL.fbx", "A librarian puts out fires"),
+            ("PoliceOfficer", true, "Station", "Assets/CardS/AI_POL_TRUE/AI_POL_TRUE.fbx", "A police officer works at the police station"),
+            ("PoliceOfficer", false, "PostOffice", "Assets/CardS/AI_POL_FAIL/AI_POL_FAIL.fbx", "A police officer works at the post office"),
+            ("PoliceOfficer", false, "Books", "Assets/CardS/AI_POL_FAIL2/AI_POL_FAIL2.fbx", "A police officer helps you find books"),
+            ("Teacher", true, "Whiteboard", "Assets/CardS/AI_TEA_TRUE/AI_TEA_TRUE.fbx", "A teacher teaches students using a whiteboard"),
+            ("MailCarrier", true, "MailBag", "Assets/CardS/AI_SUGG_MAIL_TRUE/AI_SUGG_MAIL_TRUE.fbx", "A mail carrier carries mail in a mail bag"),
+            ("MailCarrier", false, "Hospital", "Assets/CardS/AI_SUGG_MAIL_FAIL/AI_SUGG_MAIL_FAIL.fbx", "A mail carrier works at a hospital"),
+            ("MailCarrier", false, "Library", "Assets/CardS/AI_SUGG_mail_false/AI_SUGG_mail_false.fbx", "A mail carrier works at a library"),
+        };
+
+        public static string AiHintKey(string helper, bool isTrue, string key) =>
+            isTrue ? $"{helper}/AI" : $"{helper}/AI/{key}";
+
         public static string Category(string helper, Kind kind) => $"{helper}/{kind}";
 
         // ------------------------------------------------------------------ Menu items
@@ -64,7 +89,11 @@ namespace CommunityHelpers.EditorTools
         // Placing the cards in the Game scene: Community Helpers > Update Game Table (see GameTableBuilder).
 
         [MenuItem("Community Helpers/Cards/Rebuild Card Prefabs", priority = 21)]
-        public static void RebuildPrefabsMenu() => BuildAllPrefabs();
+        public static void RebuildPrefabsMenu()
+        {
+            BuildAllPrefabs();
+            BuildAiPrefabs();
+        }
 
         // ------------------------------------------------------------------ Prefabs
 
@@ -75,7 +104,8 @@ namespace CommunityHelpers.EditorTools
             for (int h = 0; h < Catalog.Length; h++)
             for (int k = 0; k < 3; k++)
             {
-                var prefab = BuildCardPrefab(Catalog[h].helper, (Kind)k, Catalog[h].fbx[k]);
+                string helper = Catalog[h].helper;
+                var prefab = BuildCardPrefab($"Card_{helper}_{(Kind)k}", Category(helper, (Kind)k), Catalog[h].fbx[k]);
                 if (prefab != null) built.Add(new BuiltCard { helperIndex = h, kind = (Kind)k, prefab = prefab });
             }
             AssetDatabase.SaveAssets();
@@ -83,7 +113,32 @@ namespace CommunityHelpers.EditorTools
             return built;
         }
 
-        private static GameObject BuildCardPrefab(string helper, Kind kind, string fbxPath)
+        /// <summary>Builds the AI Suggestion card prefabs (Card_AI_Doctor_True, Card_AI_Doctor_False_MailBag, ...).</summary>
+        public static List<GameObject> BuildAiPrefabs()
+        {
+            EnsureFolder(PrefabDir);
+            var built = new List<GameObject>();
+            foreach (var c in AiCatalog)
+            {
+                string name = c.isTrue ? $"Card_AI_{c.helper}_True" : $"Card_AI_{c.helper}_False_{c.key}";
+                string category = c.isTrue ? $"{c.helper}/AI" : AiSuggestion.DiscardCategory;
+                var prefab = BuildCardPrefab(name, category, c.fbx, root =>
+                {
+                    var ai = root.AddComponent<AiSuggestion>();
+                    ai.helper = c.helper;
+                    ai.isTrue = c.isTrue;
+                    ai.hintKey = AiHintKey(c.helper, c.isTrue, c.key);
+                    ai.says = c.says;
+                });
+                if (prefab != null) built.Add(prefab);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[CardDesignsBuilder] Built {built.Count} AI Suggestion card prefabs in {PrefabDir}");
+            return built;
+        }
+
+        private static GameObject BuildCardPrefab(string name, string category, string fbxPath,
+            System.Action<GameObject> extra = null)
         {
             // Orientation is worked out from the mesh's vertices, so the mesh must be readable.
             if (AssetImporter.GetAtPath(fbxPath) is ModelImporter importer && !importer.isReadable)
@@ -99,7 +154,6 @@ namespace CommunityHelpers.EditorTools
             }
             SharpenTextures(Path.GetDirectoryName(fbxPath).Replace('\\', '/'));
 
-            string name = $"Card_{helper}_{kind}";
             var root = new GameObject(name); // at the world origin, so world space = card space while building
             try
             {
@@ -130,7 +184,8 @@ namespace CommunityHelpers.EditorTools
                 grabbable.InjectOptionalKinematicWhileSelected(true);
                 grabbable.InjectOptionalThrowWhenUnselected(true);
 
-                root.AddComponent<CardScript>().cardCategory = Category(helper, kind);
+                root.AddComponent<CardScript>().cardCategory = category;
+                extra?.Invoke(root);
 
                 // Same setup the HandGrab building block gives Van's test card: controller + hand grabs.
                 var grab = new GameObject("Grab");

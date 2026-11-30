@@ -8,8 +8,9 @@ namespace CommunityHelpers
 {
     /// <summary>
     /// Progress and the end of the round, all on the table (no easel, so nothing sits in front of the player):
-    /// - Star track: past the far end of each helper's lane is a strip with a star spot for each card that
-    ///   helper needs. When a card goes in, a gold star flies from its slot into the next spot.
+    /// - Star track: past the far end of each helper's lane is a strip with 3 star spots: Tool, Workplace and
+    ///   AI (all of that helper's AI cards judged). CardGame says when a star is earned; a gold star flies from
+    ///   where the card went (its slot or the discard pile) into the helper's next spot.
     /// - Nothing extra pops up when a helper is done (team call, Nov 17); its full row of stars says it.
     /// - End: a "You did it!" sign pops up in the middle of the table, and Play again / Home buttons rise
     ///   out of the table within reach. A small Home button in the table's left corner is there while playing.
@@ -20,8 +21,9 @@ namespace CommunityHelpers
         [Serializable]
         public class LaneTrack
         {
-            [Tooltip("Star spots: Tool, Workplace, AI.")] public Transform[] sockets = new Transform[3];
-            [Tooltip("The gold star in each spot (shown once its card is placed).")] public Transform[] stars = new Transform[3];
+            [Tooltip("Star spots, filled in order.")] public Transform[] sockets = new Transform[3];
+            [Tooltip("The gold star in each spot (shown once it's earned).")] public Transform[] stars = new Transform[3];
+            [NonSerialized] public int filled;
         }
 
         [SerializeField] private RoboController robo;
@@ -60,32 +62,37 @@ namespace CommunityHelpers
 
         // ------------------------------------------------------------------ Progress (called by CardGame)
 
-        /// <summary>Shows a star spot for each card each helper needs (2, or 3 when there's an AI card for it).</summary>
-        public void SetUpProgress(int laneCount, bool[] laneHasAi, int total)
+        /// <summary>Shows a star spot for each card each helper needs (<paramref name="starsPerLane"/>).</summary>
+        public void SetUpProgress(int laneCount, int[] starsPerLane, int total)
         {
             for (int i = 0; i < lanes.Length && i < laneCount; i++)
             {
                 var lane = lanes[i];
-                bool ai = laneHasAi != null && i < laneHasAi.Length && laneHasAi[i];
-                int count = ai ? 3 : 2;
+                lane.filled = 0;
+                int count = starsPerLane != null && i < starsPerLane.Length ? starsPerLane[i] : 2;
+                if (count > lane.sockets.Length)
+                    Debug.LogWarning($"[GameSceneController] Lane {i} needs {count} stars but has {lane.sockets.Length} spots.", this);
+                count = Mathf.Min(count, lane.sockets.Length);
+
                 for (int k = 0; k < lane.sockets.Length; k++)
                 {
                     var socket = lane.sockets[k];
                     if (socket == null) continue;
                     socket.gameObject.SetActive(k < count);
+                    if (k < lane.stars.Length && lane.stars[k] != null) lane.stars[k].gameObject.SetActive(false);
                     var p = socket.localPosition;
                     socket.localPosition = new Vector3((k - (count - 1) * 0.5f) * socketSpacing, p.y, p.z);
-                    if (k < lane.stars.Length && lane.stars[k] != null) lane.stars[k].gameObject.SetActive(false);
                 }
             }
         }
 
-        /// <param name="from">Where the card went in; the star flies from there to its spot on the track.</param>
-        public void MarkPlaced(int lane, CardGame.SlotKind kind, int score, int total, Vector3 from)
+        /// <param name="from">Where the card went in; the star flies from there to the helper's next spot.</param>
+        public void MarkPlaced(int lane, Vector3 from)
         {
             if (lane < 0 || lane >= lanes.Length) return;
-            int k = (int)kind;
-            var star = k < lanes[lane].stars.Length ? lanes[lane].stars[k] : null;
+            var track = lanes[lane];
+            int k = track.filled++;
+            var star = k < track.stars.Length ? track.stars[k] : null;
             if (star != null) StartCoroutine(FlyStar(star, from));
         }
 
@@ -132,7 +139,10 @@ namespace CommunityHelpers
 
         public void ShowEnd(int score, int total)
         {
-            if (endPointsLabel != null) endPointsLabel.text = score == 1 ? "You got 1 star!" : $"You got {score} stars!";
+            // The stars on the track (3 per helper), not the points: that's what the player has been watching.
+            int stars = 0;
+            foreach (var lane in lanes) stars += lane.filled;
+            if (endPointsLabel != null) endPointsLabel.text = stars == 1 ? "You got 1 star!" : $"You got {stars} stars!";
             StartCoroutine(EndSequence());
         }
 
