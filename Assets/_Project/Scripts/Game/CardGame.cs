@@ -15,13 +15,18 @@ namespace CommunityHelpers
     ///   Robo's spoken hint will plug in.
     /// - The round ends when every card is placed (D10; no timer for now). GameSceneController then shows the
     ///   round's end: a "You did it!" sign and Play again / Home buttons on the table.
-    /// AI Suggestion cards (D1) count once they exist: an AI card that some lane's AI slot takes is a card to
-    /// place, like a tool. Cards meant for the discard pile aren't handled yet.
+    /// - A card dropped anywhere on its own helper's lane (column) is right: it glides into its own slot.
+    /// - AI Suggestion cards (D1): the player judges each one. A true card goes on its helper's lane (into the
+    ///   AI slot), a false one in the discard pile (D5). Either is +1; the wrong call sends the card back to the
+    ///   hand with a hint, like any wrong card.
+    /// - Stars: 3 per helper (Tool, Workplace, AI). The AI star lights once that helper's true AI card is
+    ///   placed and all the false ones about them are thrown away.
+    /// - A card that falls off the table or is thrown out of reach floats back up to the hand mat.
     /// Lives on the CardTable group; built and wired by CardTableBuilder / GameTableBuilder.
     /// </summary>
     public class CardGame : MonoBehaviour
     {
-        public enum SlotKind { Tool = 0, Workplace = 1, AI = 2 }
+        public enum SlotKind { Tool = 0, Workplace = 1, AI = 2, Discard = 3 }
 
         [SerializeField] private CardTable table;
         [SerializeField] private GameSceneController board;
@@ -50,6 +55,8 @@ namespace CommunityHelpers
         /// <summary>A card landed on a slot that doesn't take it (it's already on its way back to the hand).
         /// Hook Robo's hint here.</summary>
         public event Action<CardScript, CardPlaceSlot> WrongCard;
+        /// <summary>A right call: a card went in its slot, or a false AI card went on the discard pile.</summary>
+        public event Action<CardScript> Scored;
         public event Action Finished;
 
         public int Score { get; private set; }
@@ -61,7 +68,7 @@ namespace CommunityHelpers
             public PlayCard card;
             public int lane;
             public SlotKind kind;
-            public CardPlaceSlot slot;
+            public CardPlaceSlot slot; // null for a card that goes on the discard pile
             public bool done;
         }
 
@@ -94,7 +101,6 @@ namespace CommunityHelpers
 
             // CardTable has already dealt (in its Awake): the active lanes and the deck are set.
             int lanes = table.ActiveLaneCount;
-            var laneHasAi = new bool[lanes];
             for (int i = 0; i < lanes; i++)
             {
                 var lane = table.Lanes[i];
@@ -104,27 +110,54 @@ namespace CommunityHelpers
             foreach (var ai in table.AiCards)
             {
                 if (ai == null) continue;
+                var info = ai.GetComponent<AiSuggestion>();
+                if (info != null && !info.isTrue)
+                {
+                    // A false suggestion: it belongs on the discard pile, and its star goes in its helper's row.
+                    int lane = LaneOf(info.helper, lanes);
+                    if (lane >= 0) AddGoal(ai, lane, SlotKind.Discard, null);
+                    continue;
+                }
                 for (int i = 0; i < lanes; i++)
                 {
                     var slot = table.Lanes[i].aiSlot;
                     if (slot == null || !slot.Accepts(ai)) continue;
                     AddGoal(ai, i, SlotKind.AI, slot);
-                    laneHasAi[i] = true;
                     break;
                 }
             }
 
-            if (board != null) board.SetUpProgress(lanes, laneHasAi, Total);
+            // 3 stars per helper: Tool, Workplace, and one for all of their AI cards together.
+            var stars = new int[lanes];
+            var hasAi = new bool[lanes];
+            foreach (var g in _goals)
+            {
+                if (IsAi(g.kind)) hasAi[g.lane] = true;
+                else stars[g.lane]++;
+            }
+            for (int i = 0; i < lanes; i++) if (hasAi[i]) stars[i]++;
+            if (board != null) board.SetUpProgress(lanes, stars, Total);
             ScoreChanged?.Invoke(Score, Total);
             Debug.Log($"[CardGame] {GameSession.Mode}: {lanes} helpers, {Total} cards to place.");
         }
 
+        private int LaneOf(string helper, int laneCount)
+        {
+            for (int i = 0; i < laneCount; i++)
+                if (table.Lanes[i].helper == helper) return i;
+            return -1;
+        }
+
         private void AddGoal(CardScript card, int lane, SlotKind kind, CardPlaceSlot slot)
         {
-            if (card == null || slot == null) return;
+            if (card == null || (slot == null && kind != SlotKind.Discard)) return;
             var play = card.GetComponent<PlayCard>();
             if (play == null) play = card.gameObject.AddComponent<PlayCard>();
+            play.SetHome(table.HandArea);
             play.DroppedOnWrongSlot += OnWrongSlot;
+            play.DroppedOnOwnLane += OnOwnLane;
+            play.DroppedInDiscard += OnDiscard;
+            play.Lost += OnLost;
             var goal = new Goal { card = play, lane = lane, kind = kind, slot = slot };
             _goals.Add(goal);
             _byCard[card] = goal;
@@ -132,31 +165,50 @@ namespace CommunityHelpers
 
         // ------------------------------------------------------------------ Right card
 
+        private static bool IsAi(SlotKind kind) => kind == SlotKind.AI || kind == SlotKind.Discard;
+
         private void OnPlaced(CardScript card, CardPlaceSlot slot)
         {
             if (IsFinished || !_byCard.TryGetValue(card, out var goal) || goal.done) return;
+            Score1(goal, card, slot.transform.position);
+        }
+
+        /// <summary>Dropped anywhere on its own helper's lane: it glides into its slot and counts as placed.</summary>
+        private void OnOwnLane(PlayCard card, CardPlaceSlot slot)
+        {
+            if (IsFinished || !_byCard.TryGetValue(card.Card, out var goal) || goal.done) return;
+            card.GlideInto(slot, () =>
+            {
+                if (card.Card.IsLocked || goal.done) return;
+                card.Card.PlaceInSlot(slot); // the game's own placement doesn't raise Placed, so score it here
+                OnPlaced(card.Card, slot);
+            });
+        }
+
+        /// <summary>A right call: +1, the effects, a star in the helper's row, and the end once it's all done.</summary>
+        private void Score1(Goal goal, CardScript card, Vector3 at)
+        {
             goal.done = true;
             Score++;
 
             bool laneDone = _goals.TrueForAll(g => g.lane != goal.lane || g.done);
             bool allDone = Score >= Total;
 
-            Celebrate(card, slot);
+            Celebrate(card, at);
             Play(laneDone ? laneDoneSound : correctSound);
             if (robo != null && !allDone) robo.DoCheer(laneDone ? RoboController.Cheer.Yes : RoboController.Cheer.ThumbsUp);
 
-            if (board != null)
-            {
-                board.MarkPlaced(goal.lane, goal.kind, Score, Total, slot.transform.position);
-            }
+            // Tool and Workplace light their own star; the AI star waits for all of the helper's AI cards.
+            bool star = !IsAi(goal.kind) || _goals.TrueForAll(g => g.lane != goal.lane || !IsAi(g.kind) || g.done);
+            if (board != null && star) board.MarkPlaced(goal.lane, at);
+            Scored?.Invoke(card);
             ScoreChanged?.Invoke(Score, Total);
 
             if (allDone) StartCoroutine(Finish());
         }
 
-        private void Celebrate(CardScript card, CardPlaceSlot slot)
+        private void Celebrate(CardScript card, Vector3 at)
         {
-            Vector3 at = slot.transform.position;
             if (sparkles != null)
             {
                 sparkles.transform.position = at + Vector3.up * 0.01f;
@@ -199,18 +251,46 @@ namespace CommunityHelpers
             if (t != null) t.localScale = s0;
         }
 
+        // ------------------------------------------------------------------ Discard pile
+
+        /// <summary>A card landed in the discard tray: on the pile if it's a false AI card, otherwise back to the hand.</summary>
+        private void OnDiscard(PlayCard card, DiscardPile pile)
+        {
+            if (IsFinished) return;
+            if (_byCard.TryGetValue(card.Card, out var goal) && goal.kind == SlotKind.Discard && !goal.done &&
+                pile.Accepts(card.Card))
+            {
+                var spot = pile.TakeNextSpot(card.Card);
+                card.Retire(spot);
+                Score1(goal, card.Card, spot.position);
+                return;
+            }
+            OnWrongSlot(card, null); // a true AI card, a tool or a workplace: it doesn't go in the bin
+        }
+
         // ------------------------------------------------------------------ Wrong card
 
+        /// <param name="slot">The slot it landed on, or null for the discard tray.</param>
         private void OnWrongSlot(PlayCard card, CardPlaceSlot slot)
         {
             if (IsFinished) return;
             Play(wrongSound);
-            var spot = table.HandSpot(FreeHandSpot(card.Card), card.Card);
-            // Keep it the way up it was: a card the player hadn't turned over stays face down (no auto-flip).
-            if (card.IsFaceDown) spot.rotation *= Quaternion.AngleAxis(180f, Vector3.forward);
-            card.SendTo(spot);
+            card.SendTo(HandSpotFor(card));
             WrongCard?.Invoke(card.Card, slot);
         }
+
+        /// <summary>A free spot on the hand mat, keeping the card the way up it is (no auto-flip).</summary>
+        private Pose HandSpotFor(PlayCard card)
+        {
+            var spot = table.HandSpot(FreeHandSpot(card.Card), card.Card);
+            if (card.IsFaceDown) spot.rotation *= Quaternion.AngleAxis(180f, Vector3.forward);
+            return spot;
+        }
+
+        // ------------------------------------------------------------------ Lost card
+
+        /// <summary>Fell off the table or was thrown out of reach: it floats back up to the hand mat.</summary>
+        private void OnLost(PlayCard card) => card.FloatTo(HandSpotFor(card));
 
         /// <summary>The first hand-mat spot (middle first) with no other card on it.</summary>
         private int FreeHandSpot(CardScript card)
@@ -249,7 +329,9 @@ namespace CommunityHelpers
             {
                 foreach (var g in _goals)
                 {
-                    sparkles.transform.position = g.slot.transform.position + Vector3.up * 0.01f;
+                    var at = g.slot != null ? g.slot.transform : table.Discard != null ? table.Discard.transform : null;
+                    if (at == null) continue;
+                    sparkles.transform.position = at.position + Vector3.up * 0.01f;
                     sparkles.Emit(sparkleCount / 2);
                 }
             }
@@ -278,28 +360,64 @@ namespace CommunityHelpers
         private void Update()
         {
             // Editor shortcuts for testing without the headset:
-            // P = put the next card in its slot, O = drop a card on a wrong slot (it should fly back).
+            // P = put the next card where it goes (its slot or the discard pile), O = make the wrong call with
+            // a card (it should fly back), J / K = the same as P / O but only for AI cards, L = drop a card off
+            // the table (it should float back up).
             // (Not W: the Meta XR Simulator moves with WASD.)
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb == null || IsFinished) return;
-            if (kb.pKey.wasPressedThisFrame) DebugPlaceNext();
-            if (kb.oKey.wasPressedThisFrame) DebugDropWrong();
+            if (kb.pKey.wasPressedThisFrame) DebugPlaceNext(NextOpen());
+            if (kb.oKey.wasPressedThisFrame) DebugDropWrong(NextOpen());
+            if (kb.jKey.wasPressedThisFrame) DebugPlaceNext(NextOpen(ai: true));
+            if (kb.kKey.wasPressedThisFrame) DebugDropWrong(NextOpen(ai: true));
+            if (kb.lKey.wasPressedThisFrame) DebugDropOffTable(NextOpen());
         }
 
-        private Goal NextOpen() => _goals.Find(g => !g.done && !g.card.Card.IsLocked && !g.card.IsFlying);
+        private Goal NextOpen(bool ai = false) => _goals.Find(g =>
+            !g.done && !g.card.Card.IsLocked && !g.card.IsFlying && !g.card.IsRetired &&
+            (!ai || g.kind == SlotKind.AI || g.kind == SlotKind.Discard));
 
-        private void DebugPlaceNext()
+        private void DebugPlaceNext(Goal g)
         {
-            var g = NextOpen();
             if (g == null) return;
+            if (g.kind == SlotKind.Discard)
+            {
+                if (table.Discard != null) OnDiscard(g.card, table.Discard);
+                return;
+            }
             g.card.Card.PlaceInSlot(g.slot); // the game's own placement doesn't raise Placed, so score it here
             OnPlaced(g.card.Card, g.slot);
         }
 
-        private void DebugDropWrong()
+        /// <summary>Drops the card just past the table's near edge, as if it was thrown off.</summary>
+        private void DebugDropOffTable(Goal g)
         {
-            var g = NextOpen();
             if (g == null) return;
+            var hand = table.HandArea;
+            g.card.transform.position = hand.position - hand.forward * 0.35f + Vector3.up * 0.1f;
+            var body = g.card.GetComponent<Rigidbody>();
+            if (body != null) body.isKinematic = false;
+        }
+
+        private void DebugDropWrong(Goal g)
+        {
+            if (g == null) return;
+            if (g.kind == SlotKind.AI && table.Discard != null)
+            {
+                // A true AI card thrown away.
+                var bin = table.Discard.transform;
+                g.card.transform.SetPositionAndRotation(bin.position + Vector3.up * 0.02f, bin.rotation);
+                g.card.DebugDrop();
+                return;
+            }
+            if (g.kind == SlotKind.Discard)
+            {
+                // A false AI card kept: dropped on its helper's AI slot.
+                var ai = table.Lanes[g.lane].aiSlot;
+                g.card.transform.SetPositionAndRotation(ai.transform.position + Vector3.up * 0.02f, ai.transform.rotation);
+                g.card.DebugDrop();
+                return;
+            }
             // Another lane's slot of the same kind (or this lane's other slot when there's only one lane).
             var lanes = table.Lanes;
             int other = table.ActiveLaneCount > 1 ? (g.lane + 1) % table.ActiveLaneCount : g.lane;

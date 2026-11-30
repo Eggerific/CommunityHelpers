@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEditor;
@@ -20,6 +21,9 @@ namespace CommunityHelpers.EditorTools
     ///         [ helper ]    Each empty slot shows a colored tag in the strip its card will cover.
     ///
     ///   near  Discard (left)   |   hand mat for drawn cards (middle)   |   draw deck incl. AI cards, face down (right)
+    ///
+    /// AI Suggestion cards (CardDesignsBuilder.AiCatalog) go in CardTable's AI list; it deals the ones about
+    /// the helpers in play into the deck. The discard tray gets a DiscardPile (false AI cards only, D5).
     /// </summary>
     public static class CardTableBuilder
     {
@@ -55,6 +59,7 @@ namespace CommunityHelpers.EditorTools
         public static void Build(Transform table)
         {
             var cards = CardDesignsBuilder.BuildAllPrefabs();
+            var aiPrefabs = CardDesignsBuilder.BuildAiPrefabs();
             if (cards.Count == 0)
             {
                 Debug.LogError("[CardTableBuilder] No card prefabs were built; is Assets/CardS missing?");
@@ -69,6 +74,7 @@ namespace CommunityHelpers.EditorTools
             EnsureTableCollider(table);
 
             var font = FontSetup.Load(FontSetup.FredokaSemiBold);
+            // Lanes and hand spots are sized for the tool / workplace / helper cards; the AI cards are close.
             float w = cards.Max(c => c.prefab.GetComponent<BoxCollider>().size.x);
             float t = cards.Max(c => c.prefab.GetComponent<BoxCollider>().size.y);
             float laneSpacing = w + LaneGap;
@@ -88,6 +94,7 @@ namespace CommunityHelpers.EditorTools
                 float x = (h - (helperCount - 1) * 0.5f) * laneSpacing;
                 var lane = new CardTable.Lane { helper = helper, root = Group("Lane_" + helper, lanesGroup, new Vector3(x, 0, 0)) };
                 BuildLane(lane, w, t, font);
+                AddLaneZone(lane, laneSpacing);
 
                 foreach (var c in cards.Where(c => c.helperIndex == h))
                 {
@@ -110,7 +117,14 @@ namespace CommunityHelpers.EditorTools
             Tab("Label", deck, "DRAW", w + 0.02f, L * 0.5f + 0.01f, UIColors.CardHelper, font);
 
             // AI cards are shuffled into the draw deck (CardTable.aiCards), so they have no pile of their own.
-            // Discard pile: AI cards only (D5). The accept/bounce-back logic comes with the AI cards.
+            var aiCards = new List<CardScript>();
+            foreach (var prefab in aiPrefabs)
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, loose);
+                aiCards.Add(go.GetComponent<CardScript>());
+            }
+
+            // Discard pile: false AI cards only (D5). Anything else dropped in it goes back to the hand.
             var discard = Group("Discard", root, new Vector3(-PileX, MatThickness, HandZ));
             float dw = w + 0.03f, dl = L + 0.03f;
             PileMat(discard, dw, dl, Mat("CardMat_Discard", UIColors.Mist));
@@ -121,8 +135,15 @@ namespace CommunityHelpers.EditorTools
             Box("Rim_Left", discard, new Vector3(-dw * 0.5f, rimH * 0.5f, 0), new Vector3(rimT, rimH, dl), rim);
             Box("Rim_Right", discard, new Vector3(dw * 0.5f, rimH * 0.5f, 0), new Vector3(rimT, rimH, dl), rim);
             Tab("Label", discard, "DISCARD", dw, dl * 0.5f + 0.01f, UIColors.CardAI, font);
+            // A trigger over the whole tray (and a bit above, for a card resting on the pile).
+            var binTrigger = discard.gameObject.AddComponent<BoxCollider>();
+            binTrigger.isTrigger = true;
+            // Bigger than the tray (2.5 cm all round), so a card that's mostly in counts.
+            binTrigger.size = new Vector3(dw + 0.05f, 0.1f, dl + 0.05f);
+            binTrigger.center = new Vector3(0, 0.05f, 0);
+            var pile = discard.gameObject.AddComponent<DiscardPile>();
 
-            cardTable.EditorSetup(lanes, laneSpacing, hand, handSpacing, deck, loose);
+            cardTable.EditorSetup(lanes, laneSpacing, hand, handSpacing, deck, loose, aiCards, pile);
             cardTable.Deal(helperCount, seed: 1, lockHelpers: false); // show a Full game deal in the editor
             EditorUtility.SetDirty(cardTable);
 
@@ -145,7 +166,21 @@ namespace CommunityHelpers.EditorTools
             float span = helperCount * laneSpacing;
             if (span > 2f * PileX - w - 0.06f)
                 Debug.LogWarning("[CardTableBuilder] The helper lanes run into the piles beside the hand.");
-            Debug.Log($"[CardTableBuilder] Built {helperCount} helper lanes and placed {cards.Count} cards.");
+            Debug.Log($"[CardTableBuilder] Built {helperCount} helper lanes and placed {cards.Count} cards + {aiCards.Count} AI cards.");
+        }
+
+        /// <summary>
+        /// The lane's drop zone: its whole column, from just past the hand mat to just past the star track, and
+        /// as wide as the lane spacing (zones meet edge to edge). A card whose middle lands inside counts for
+        /// this helper (LaneZone).
+        /// </summary>
+        private static void AddLaneZone(CardTable.Lane lane, float laneSpacing)
+        {
+            float nearZ = LaneNearZ - 0.012f; // stops short of the hand mat, so cards there never count
+            float farZ = LaneNearZ + L + Peek * (SlotNames.Length - 1) + 0.008f + 0.012f + ProgressTrackBuilder.SegmentLength + 0.03f;
+            var zone = lane.root.gameObject.AddComponent<LaneZone>();
+            zone.EditorSetup(new Vector3(0, 0.06f, (nearZ + farZ) * 0.5f), new Vector3(laneSpacing, 0.14f, farZ - nearZ),
+                new[] { lane.helperSlot, lane.toolSlot, lane.workplaceSlot, lane.aiSlot });
         }
 
         /// <summary>Lane mat, slot tags and the four slots (helper, tool, workplace, AI).</summary>
