@@ -17,7 +17,8 @@ namespace CommunityHelpers.EditorTools
     /// - a speech bubble on each,
     /// - HintGiver, wired to CardGame, CardTable, Robo and the HintBook asset.
     /// Also makes the Animator controller (Idle, Walk, Gesture, Nod) and the HintBook (first drafts from
-    /// Docs/Hints.md; never overwritten once it exists, so the team's edits are kept).
+    /// Docs/Hints.md). Once the HintBook exists its lines are never overwritten, so the team's edits are kept;
+    /// a rebuild only adds lines for cards it doesn't have yet (e.g. new AI cards).
     /// Called by GameTableBuilder (Community Helpers > Update Game Table).
     /// Space: World's local space = meters from the seat (x right, y up from the floor, z toward the window).
     /// </summary>
@@ -331,8 +332,8 @@ namespace CommunityHelpers.EditorTools
         /// </summary>
         private static Transform BuildBubble(Transform person, float height, out TMPro.TMP_Text text)
         {
-            var bubble = Group("Bubble", person, new Vector3(0, height + 0.32f, 0));
-            var size = new Vector2(0.62f, 0.34f);
+            var bubble = Group("Bubble", person, new Vector3(0, height + 0.34f, 0));
+            var size = new Vector2(0.84f, 0.38f); // wide enough for a short hint line in big letters
             const float edge = 0.025f;
             var ink = Mat("BubbleEdge", UIColors.BubbleEdge);
             var cream = Mat("Cream", UIColors.Cream);
@@ -348,7 +349,7 @@ namespace CommunityHelpers.EditorTools
             var tmp = Text3D("Text", bubble, "...", FontSetup.Load(FontSetup.FredokaBold), 0.16f, UIColors.Ink,
                 new Vector3(0, 0.01f, -0.035f), new Vector2(size.x - 0.06f, size.y - 0.04f));
             tmp.enableAutoSizing = true; // short "..." is big; a full hint line shrinks to fit
-            tmp.fontSizeMin = 0.5f;
+            tmp.fontSizeMin = 0.6f;
             tmp.fontSizeMax = 3f;   // big "..."
             text = tmp;
 
@@ -478,34 +479,66 @@ namespace CommunityHelpers.EditorTools
 
         // ------------------------------------------------------------------ Hint lines
 
-        /// <summary>The HintBook asset; made with the first drafts (Docs/Hints.md) if it doesn't exist yet.</summary>
+        /// <summary>
+        /// The HintBook asset; made with the first drafts (Docs/Hints.md) if it doesn't exist yet. An existing
+        /// book keeps its lines; any card it has no line for yet gets the draft.
+        /// </summary>
         private static HintBook LoadOrCreateHintBook()
         {
             var book = AssetDatabase.LoadAssetAtPath<HintBook>(HintBookPath);
-            if (book != null) return book;
-            EnsureFolder(DataDir);
-            book = ScriptableObject.CreateInstance<HintBook>();
-            book.showText = false; // team call (Nov 17): "..." in the bubble until the voice-overs exist
+            if (book == null)
+            {
+                EnsureFolder(DataDir);
+                book = ScriptableObject.CreateInstance<HintBook>();
+                book.showText = true; // the bubble shows the line (team call, Nov 30); voice-overs come later
+                AssetDatabase.CreateAsset(book, HintBookPath);
+            }
+            int added = 0;
             foreach (var (card, clue, help) in Drafts)
+            {
+                if (book.Find(card) != null) continue;
                 book.entries.Add(new HintBook.Entry { card = card, clue = clue, helpingHand = help });
-            AssetDatabase.CreateAsset(book, HintBookPath);
+                added++;
+            }
+            if (added > 0)
+            {
+                EditorUtility.SetDirty(book);
+                Debug.Log($"[TownPeopleBuilder] Added {added} draft hint lines to {HintBookPath}.");
+            }
             return book;
         }
 
+        // Short lines for K-2 (read aloud by a grown-up, and big enough to read in the bubble).
+        // AI cards: true ones are keyed "Helper/AI", false ones "Helper/AI/Key" (CardDesignsBuilder.AiCatalog).
+        // Short lines for K-2 (read aloud by a grown-up, and big enough to read in the bubble).
+        // AI cards: true ones are keyed "Helper/AI", false ones "Helper/AI/Key" (CardDesignsBuilder.AiCatalog).
         private static readonly (string card, string clue, string help)[] Drafts =
         {
-            ("Firefighter/Tool", "I spray water on fires with this!", "That's my hose! Put it with me, the firefighter."),
-            ("Firefighter/Workplace", "My big red fire truck waits here!", "That's my fire station! Put it with the firefighter."),
-            ("Doctor/Tool", "I listen to your heartbeat with this!", "That's my stethoscope! Put it with me, the doctor."),
-            ("Doctor/Workplace", "I help sick people feel better here!", "That's my hospital! Put it with the doctor."),
-            ("Librarian/Tool", "I help kids find stories like this!", "That's my book! Put it with me, the librarian."),
-            ("Librarian/Workplace", "I work where the shelves are full of books!", "That's my library! Put it with the librarian."),
-            ("PoliceOfficer/Tool", "I wear this to show I keep you safe!", "That's my badge! Put it with me, the police officer."),
-            ("PoliceOfficer/Workplace", "I go here to start my day keeping people safe!", "That's my police station! Put it with the police officer."),
-            ("Teacher/Tool", "I write lessons on this for my class!", "That's my whiteboard! Put it with me, the teacher."),
-            ("Teacher/Workplace", "Kids come here to learn with me!", "That's my school! Put it with the teacher."),
-            ("MailCarrier/Tool", "I carry letters to your house in this!", "That's my mailbag! Put it with me, the mail carrier."),
-            ("MailCarrier/Workplace", "All the letters get sorted here!", "That's my post office! Put it with the mail carrier."),
+            ("Firefighter/Tool", "I spray water with this!", "My hose! Put it with the firefighter."),
+            ("Firefighter/Workplace", "My fire truck waits here!", "My fire station! Put it with the firefighter."),
+            ("Doctor/Tool", "I hear your heartbeat with this!", "My stethoscope! Put it with the doctor."),
+            ("Doctor/Workplace", "Sick people get better here!", "My hospital! Put it with the doctor."),
+            ("Librarian/Tool", "I help kids find stories like this!", "My book! Put it with the librarian."),
+            ("Librarian/Workplace", "I work with lots of books here!", "My library! Put it with the librarian."),
+            ("PoliceOfficer/Tool", "I wear this to keep you safe!", "My badge! Put it with the police officer."),
+            ("PoliceOfficer/Workplace", "My police car parks here!", "My station! Put it with the police officer."),
+            ("Teacher/Tool", "I write on this for my class!", "My whiteboard! Put it with the teacher."),
+            ("Teacher/Workplace", "Kids come here to learn!", "My school! Put it with the teacher."),
+            ("MailCarrier/Tool", "I carry letters in this!", "My mailbag! Put it with the mail carrier."),
+            ("MailCarrier/Workplace", "Letters get sorted here!", "My post office! Put it with the mail carrier."),
+            ("Firefighter/AI", "That's true! I use fire hydrants!", "It's true! Put it with the firefighter."),
+            ("Doctor/AI", "That's true! I work at a hospital!", "It's true! Put it with the doctor."),
+            ("Librarian/AI", "That's true! I help you find books!", "It's true! Put it with the librarian."),
+            ("PoliceOfficer/AI", "That's true! I work at the police station!", "It's true! Put it with the police officer."),
+            ("Teacher/AI", "That's true! I teach with a whiteboard!", "It's true! Put it with the teacher."),
+            ("MailCarrier/AI", "That's true! I carry a mail bag!", "It's true! Put it with the mail carrier."),
+            ("Firefighter/AI/School", "I don't work at a school!", "Silly AI! Put it in the discard."),
+            ("Doctor/AI/MailBag", "I don't use a mail bag!", "Silly AI! Put it in the discard."),
+            ("Librarian/AI/Fires", "I don't put out fires!", "Silly AI! Put it in the discard."),
+            ("PoliceOfficer/AI/PostOffice", "I don't work at the post office!", "Silly AI! Put it in the discard."),
+            ("PoliceOfficer/AI/Books", "The librarian helps find books, not me!", "Silly AI! Put it in the discard."),
+            ("MailCarrier/AI/Hospital", "I don't work at a hospital!", "Silly AI! Put it in the discard."),
+            ("MailCarrier/AI/Library", "I don't work at a library!", "Silly AI! Put it in the discard."),
         };
     }
 }

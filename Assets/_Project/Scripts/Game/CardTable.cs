@@ -7,7 +7,7 @@ namespace CommunityHelpers
     /// <summary>
     /// Lays out the game table when the Game scene starts (rules D2 and D7 in the design doc):
     /// the helpers for this mode (6 in Full game, 3 in Quick play) go face up in their lanes, the tool and
-    /// workplace cards (and any AI cards) are shuffled and stacked face down on the draw deck (no starting hand is dealt;
+    /// workplace cards (and the AI cards about those helpers) are shuffled and stacked face down on the draw deck (no starting hand is dealt;
     /// drawn cards go on the hand mat in front of the player).
     ///
     /// Each lane is one helper's column: the helper card nearest the player, then the Tool, Workplace and
@@ -42,9 +42,12 @@ namespace CommunityHelpers
         [Header("Draw deck (face down)")]
         [SerializeField] private Transform deckSpot;
 
-        [Tooltip("AI Suggestion cards, shuffled into the draw deck with the tool and workplace cards. " +
-                 "Empty until the AI card art exists.")]
+        [Tooltip("AI Suggestion cards, shuffled into the draw deck with the tool and workplace cards. Only the " +
+                 "ones about helpers in this game are dealt (3 true + 3 false in Quick play, all 13 in a Full game).")]
         [SerializeField] private List<CardScript> aiCards = new();
+
+        [Tooltip("The discard tray: false AI cards go here (D5).")]
+        [SerializeField] private DiscardPile discard;
 
         [Tooltip("Parent for cards that aren't in a slot.")]
         [SerializeField] private Transform looseCards;
@@ -52,11 +55,15 @@ namespace CommunityHelpers
         [Tooltip("0 = a new shuffle every game. Any other number always deals the same way (handy for testing).")]
         [SerializeField] private int shuffleSeed;
 
+        private readonly List<CardScript> _dealtAi = new();
+
 #if UNITY_EDITOR
         /// <summary>Called by the editor table builder.</summary>
         public void EditorSetup(Lane[] lanes, float laneSpacing, Transform handArea, float handSpacing,
-            Transform deckSpot, Transform looseCards)
+            Transform deckSpot, Transform looseCards, List<CardScript> aiCards, DiscardPile discard)
         {
+            this.aiCards = aiCards;
+            this.discard = discard;
             this.lanes = lanes;
             this.laneSpacing = laneSpacing;
             this.handArea = handArea;
@@ -68,7 +75,10 @@ namespace CommunityHelpers
 
         public IReadOnlyList<Lane> Lanes => lanes;
         public int ActiveLaneCount { get; private set; }
-        public IReadOnlyList<CardScript> AiCards => aiCards;
+        /// <summary>The AI cards dealt this game (the ones about the helpers in play).</summary>
+        public IReadOnlyList<CardScript> AiCards => _dealtAi;
+        public DiscardPile Discard => discard;
+        public Transform HandArea => handArea;
         public int HandSpotCount => Mathf.Max(1, handSpots);
 
         /// <summary>
@@ -122,10 +132,17 @@ namespace CommunityHelpers
                 if (lane.workplaceCard != null) pool.Add(lane.workplaceCard);
             }
 
+            // AI cards about the helpers in this game go in the deck; the rest are put away.
+            var inPlay = new HashSet<string>();
+            for (int i = 0; i < n; i++) inPlay.Add(lanes[i].helper);
+            _dealtAi.Clear();
             foreach (var card in aiCards)
             {
                 if (card == null) continue;
-                card.gameObject.SetActive(true);
+                bool dealt = inPlay.Contains(AiSuggestion.HelperOf(card));
+                card.gameObject.SetActive(dealt);
+                if (!dealt) continue;
+                _dealtAi.Add(card);
                 pool.Add(card);
             }
 
