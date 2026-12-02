@@ -8,7 +8,8 @@ namespace CommunityHelpers
     /// restarting, and a button's click isn't cut off when that button loads the next scene.
     /// Everything follows the Settings volume (GameSettings sets AudioListener.volume).
     /// Who plays what: KidButton3D (button press, volume + / −), RoboHighFive (high five), PlayCard (card pickup),
-    /// CardGame (correct, lane done, wrong, fanfare; its own Inspector slots override these when set).
+    /// CardGame (correct, lane done, wrong, fanfare; its own Inspector slots override these when set),
+    /// Goldfish (jump and splash, from the bowl's own 3D AudioSource).
     /// </summary>
     [CreateAssetMenu(menuName = "Community Helpers/Game Audio", fileName = "GameAudio")]
     public class GameAudio : ScriptableObject
@@ -33,6 +34,11 @@ namespace CommunityHelpers
         public AudioClip laneDone;
         public AudioClip wrong;
         public AudioClip fanfare;
+
+        [Header("Bubbles the goldfish (made by Tools/make_fish_sounds.py; played from the bowl, in 3D)")]
+        public AudioClip fishJump;
+        public AudioClip fishSplash;
+        [Range(0f, 1f)] public float fishVolume = 0.8f;
 
         private static GameAudio _clips;
         private static AudioSource _sfx, _music;
