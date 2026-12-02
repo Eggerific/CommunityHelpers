@@ -9,8 +9,8 @@ namespace CommunityHelpers
     /// <summary>
     /// The card game's rules (design doc decisions, and the team's Nov 16 calls):
     /// - Draw freely: no turns. Cards are picked up off the deck as the player likes (Solo, D3).
-    /// - +1 point for every card placed in its helper's slot, with sparkles, a "+1" and a Robo cheer (no sound or
-    ///   vibration yet; sounds can be assigned below once they exist).
+    /// - +1 point for every card placed in its helper's slot, with sparkles, a "+1", a chime and a Robo cheer (no
+    ///   vibration yet). The sounds come from Resources/GameAudio unless set below.
     /// - A card dropped on the wrong slot flies back to the hand mat (D6). <see cref="WrongCard"/> is where
     ///   Robo's spoken hint will plug in.
     /// - The round ends when every card is placed (D10; no timer for now). GameSceneController then shows the
@@ -40,7 +40,7 @@ namespace CommunityHelpers
         [SerializeField] private float plusOneRise = 0.09f;
         [SerializeField] private float plusOneTime = 1.1f;
 
-        [Header("Sounds (a teammate is making them; nothing plays until a clip is assigned)")]
+        [Header("Sounds (empty = the clip in Resources/GameAudio)")]
         [SerializeField] private AudioClip correctSound;
         [SerializeField] private AudioClip laneDoneSound;
         [SerializeField] private AudioClip fanfareSound;
@@ -82,6 +82,11 @@ namespace CommunityHelpers
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _audio.spatialBlend = 0f;
+            var clips = GameAudio.Clips;
+            if (correctSound == null) correctSound = clips.correct;
+            if (laneDoneSound == null) laneDoneSound = clips.laneDone;
+            if (fanfareSound == null) fanfareSound = clips.fanfare;
+            if (wrongSound == null) wrongSound = clips.wrong;
             if (plusOneTemplate != null) plusOneTemplate.gameObject.SetActive(false);
         }
 
@@ -197,7 +202,6 @@ namespace CommunityHelpers
             Celebrate(card, at);
             Play(laneDone ? laneDoneSound : correctSound);
             if (robo != null && !allDone) robo.DoCheer(laneDone ? RoboController.Cheer.Yes : RoboController.Cheer.ThumbsUp);
-
             // Tool and Workplace light their own star; the AI star waits for all of the helper's AI cards.
             bool star = !IsAi(goal.kind) || _goals.TrueForAll(g => g.lane != goal.lane || !IsAi(g.kind) || g.done);
             if (board != null && star) board.MarkPlaced(goal.lane, at);

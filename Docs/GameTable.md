@@ -71,7 +71,7 @@ Team decisions from Nov 16, 2026, on top of the design doc:
 | Lost card | A card that falls off the table, or is thrown somewhere out of reach (the far end of the table, onto Robo), floats gently back up to a free spot on the hand mat. |
 | Progress | All on the table, so nothing stands in front of the player. Past the far end of each lane is a dark strip with 3 star spots: **Tool**, **Workplace** and **AI**. The tool and workplace stars come as those cards go in. The AI star comes once that helper's true AI card is placed and every false AI card about them is in the discard pile (each of those still scores +1 on its own). A gold star spins out of where the card went and lands in that helper's next spot. The end sign counts the stars (18 in a full game, 9 in Quick play). When all of a helper's cards are in, its row of stars is full; nothing else pops up. A small **Home** button sits in the table's near-left corner. |
 | End | When every card is placed: confetti from the title sign, sparkles on every slot, and Robo jumps. A "You did it!" sign with the star count pops up behind the lanes, the small Home button sinks away, and two big buttons rise out of the table over the hand mat: **Play again** (same mode) and **Home**. |
-| Not used | No timer (D10, on hold), no "Explain why" (D4, dropped), and no sound effects or controller vibration for now (a teammate is making the sounds). |
+| Not used | No timer (D10, on hold), no "Explain why" (D4, dropped), and no controller vibration for now. |
 
 A full game has 25 cards: 12 to place (6 helpers × Tool + Workplace) and 13 AI cards to judge (6 true, 7 false). Quick play has 12: 6 to place, 3 true AI cards and 3 false ones.
 
@@ -97,8 +97,7 @@ In Play mode: **P** puts the next card where it goes (its slot, or the discard p
 ## Hooks for what's next
 
 - **Hints** are built: the helper the card belongs to walks up to the window outside and talks in a speech bubble while Robo points at them. See [Hints.md](Hints.md). They start from `CardGame.WrongCard`, which fires with the card and the slot it was dropped on (null for the discard tray). `CardGame.Scored` fires on every right call.
-- **Sounds** (a teammate is making them). `CardGame` has four empty slots: Correct, Lane Done, Fanfare and Wrong. Nothing plays until a clip is assigned.
-
+- **Sounds** (in `Assets/Sounds`). All clips are set in `Assets/Resources/GameAudio.asset`: card pickup, Correct (`card_place_right`), Lane Done (`stack_clear`), Wrong (`card_place_wrong`) and Fanfare (`round_fanfare`, a placeholder in the same G-major chime style until a real one is made). `CardGame`'s own four Inspector slots override the asset when set. The classroom theme loops through the menu and the game without restarting.
 ## Not built yet
 
 - Voice-overs for the hints and read-aloud (D8): a teammate is recording them. The hint bubbles show the text for now.

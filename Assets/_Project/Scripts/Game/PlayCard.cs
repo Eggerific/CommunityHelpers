@@ -95,6 +95,9 @@ namespace CommunityHelpers
 
         private void OnGrab()
         {
+            // Only the first hand on the card makes the sound (a second hand joining doesn't).
+            if (_grabbable.SelectingPointsCount <= 1)
+                GameAudio.Play(GameAudio.Clips.cardPickup, GameAudio.Clips.cardPickupVolume);
             if (_watch != null) { StopCoroutine(_watch); _watch = null; }
             if (_fly != null) EndFlight();
         }
