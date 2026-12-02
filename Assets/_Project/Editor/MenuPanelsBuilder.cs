@@ -221,6 +221,7 @@ namespace CommunityHelpers.EditorTools
             B.Icon("Minus", mc, new[] { new Vector2(-1f, -0.25f), new Vector2(1f, -0.25f), new Vector2(1f, 0.25f), new Vector2(-1f, 0.25f) },
                 0.016f, UIColors.Ink, Vector2.zero);
             On(minus, controller.OnVolumeDown);
+            minus.Sound = KidButton3D.PressSound.VolumeDown;
 
             dotOn = Mat("VolumeDotOn", UIColors.Sky, 0.4f);
             dotOff = Mat("VolumeDotOff", new Color32(0xC9, 0xCE, 0xD8, 255), 0.4f);
@@ -239,6 +240,7 @@ namespace CommunityHelpers.EditorTools
                     new Vector2(0.25f, 1f), new Vector2(-0.25f, 1f), new Vector2(-0.25f, 0.25f), new Vector2(-1f, 0.25f),
                 }, 0.016f, UIColors.Ink, Vector2.zero);
             On(plus, controller.OnVolumeUp);
+            plus.Sound = KidButton3D.PressSound.VolumeUp;
 
             // Re-center:  View   [ ⟳ Re-center ]   puts the table and menu back in front of the player.
             const float rowB = -0.02f;

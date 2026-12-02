@@ -46646,6 +46646,7 @@ MonoBehaviour:
   debounce: 0.4
   hapticAmplitude: 0.3
   hapticDuration: 0.08
+  pressSound: 1
   onPressed:
     m_PersistentCalls:
       m_Calls:
@@ -70457,6 +70458,7 @@ MonoBehaviour:
   debounce: 0.4
   hapticAmplitude: 0.3
   hapticDuration: 0.08
+  pressSound: 2
   onPressed:
     m_PersistentCalls:
       m_Calls:

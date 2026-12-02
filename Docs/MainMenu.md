@@ -27,7 +27,7 @@ This doc covers how the scene is built, the five build steps and where each one 
 | Movement | **None** (seated). Teleport, turning and sliding are switched off. | Comfort. |
 | Look | **Everything 3D**, stylized low-poly (Kenney CC0 kits) | Toy-like, friendly, cheap on Quest. |
 | Fonts | **Fredoka** (titles, buttons) and **Andika** (body text) | Round and friendly; Andika writes "a" and "g" the way kids learn them. |
-| Voice / sound | **Not yet** | Coming later. |
+| Voice / sound | **Sound effects and music** (no voice yet) | Button clicks, volume up/down, high five, card sounds and a looping classroom theme. All clips in `Assets/Resources/GameAudio.asset`. |
 | Card and icon art | **Placeholders** (colored chips with tiny 3D models) | Teammates are making the real art. |
 | Grown-up menu | Called **Settings**, opens with a normal press (no 2-second hold) | Simpler. |
 
@@ -223,6 +223,8 @@ Btn_<Name>       KidButton3D, PokeInteractable, RayInteractable
 | Robo's hats (shapes, colors), the high-five glow, where Robo waits for the high five | `Editor/RoboHatsBuilder.cs` | `BuildHat`, `HighFiveSpot` |
 | How close a hand has to get for a high five, hop speed | `RoboHighFive` on **Robo** (Inspector) | `touchRadius`, `hopTime` |
 | Saved settings (volume) | `Scripts/GameSettings.cs` | |
+| Which clip plays for what, music volume | `Assets/Resources/GameAudio.asset` (Inspector); player in `Scripts/GameAudio.cs` | `musicVolume`, `cardPickupVolume` |
+| A button's sound (click, volume up/down, none) | `KidButton3D` (Inspector) | `pressSound` |
 | What carries into the game (mode, Robo's hat) | `Scripts/GameSession.cs` | |
 | Fade color and timing | `ScreenFader` on **CenterEyeAnchor/ScreenFader** (Inspector); color in `AddScreenFader` | `fadeInOnStart`, `fadeOut` |
 | Button layout, labels, icons, helper chips | `Editor/MenuBoardBuilder.cs` → `Build` | |
