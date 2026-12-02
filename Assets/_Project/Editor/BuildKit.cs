@@ -114,6 +114,7 @@ namespace CommunityHelpers.EditorTools
             var rt = (RectTransform)go.transform;
             rt.sizeDelta = boxMeters;
             rt.localPosition = localPos;
+            rt.anchoredPosition3D = localPos; // what the scene saves for x/y; batch mode doesn't sync it from localPosition
             rt.localEulerAngles = localEuler;
             var r = go.GetComponent<MeshRenderer>();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

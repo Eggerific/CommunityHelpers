@@ -84,6 +84,7 @@ namespace CommunityHelpers
 
             // High five!
             IsWaiting = false;
+            GameAudio.Play(GameAudio.Clips.highFive); // keeps playing through the load into the game
             if (glow != null) glow.gameObject.SetActive(false);
             if (robo != null)
             {

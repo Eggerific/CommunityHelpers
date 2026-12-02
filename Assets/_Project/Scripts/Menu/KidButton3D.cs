@@ -8,7 +8,7 @@ namespace CommunityHelpers
     /// <summary>
     /// A chunky 3D button pressed with a controller ray (trigger) or by poking it with the controller.
     /// States: Normal, Hover (glow + slight grow), Pressed (face pushes in, darkens, buzz), Disabled (grayed).
-    /// Fires <see cref="onPressed"/> on release.
+    /// Fires <see cref="onPressed"/> on release, with a click (or the volume sounds, see <see cref="Sound"/>).
     /// </summary>
     public class KidButton3D : MonoBehaviour
     {
@@ -34,8 +34,15 @@ namespace CommunityHelpers
         [SerializeField] private float debounce = 0.4f;
         [SerializeField] private float hapticAmplitude = 0.3f;
         [SerializeField] private float hapticDuration = 0.08f;
+        [Tooltip("Sound when the press fires (clips are in Resources/GameAudio).")]
+        [SerializeField] private PressSound pressSound = PressSound.Click;
+
+        public enum PressSound { Click = 0, VolumeUp = 1, VolumeDown = 2, None = 3 }
 
         public UnityEvent onPressed = new();
+
+        /// <summary>Which sound the press makes (the editor builders set this for the volume buttons).</summary>
+        public PressSound Sound { get => pressSound; set => pressSound = value; }
 
         /// <summary>Blocks every button until this time (used while panels fade).</summary>
         public static float GlobalBlockUntil;
@@ -134,7 +141,19 @@ namespace CommunityHelpers
             float now = Time.unscaledTime;
             if (now < GlobalBlockUntil || now - _lastFire < debounce) return;
             _lastFire = now;
+            PlayPressSound();
             onPressed.Invoke();
+        }
+
+        private void PlayPressSound()
+        {
+            var clips = GameAudio.Clips;
+            switch (pressSound)
+            {
+                case PressSound.Click: GameAudio.Play(clips.buttonPress); break;
+                case PressSound.VolumeUp: GameAudio.Play(clips.volumeUp); break;
+                case PressSound.VolumeDown: GameAudio.Play(clips.volumeDown); break;
+            }
         }
 
         /// <summary>Press from code (editor testing, keyboard shortcuts).</summary>

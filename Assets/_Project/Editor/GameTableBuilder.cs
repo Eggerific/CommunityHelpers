@@ -57,6 +57,7 @@ namespace CommunityHelpers.EditorTools
             RemoveEasel(table);
             HideTestFixtures(table);
             SetUpRobo(table);
+            PraiseBuilder.Build(table.parent); // Robo and Bubbles cheer right cards (needs the new CardGame)
         }
 
         /// <summary>

@@ -12,7 +12,7 @@ namespace CommunityHelpers
     public class RoboController : MonoBehaviour
     {
         public enum Cheer { ThumbsUp, Jump, Yes }
-        private enum Action { None, Wave, Jump, Yes, ThumbsUp }
+        private enum Action { None, Wave, Jump, Yes, ThumbsUp, Dance }
 
         [Header("Parts (filled in by the scene builder)")]
         [SerializeField] private Transform rig;        // everything; moves for jumps
@@ -139,6 +139,13 @@ namespace CommunityHelpers
 
         public void Wave() => Begin(Action.Wave);
 
+        /// <summary>A happy little dance: bouncy side-to-side shuffle with arm pumps, then a spin (PraiseBuddies).</summary>
+        public void Dance()
+        {
+            Begin(Action.Dance);
+            _surprised = 0.6f;
+        }
+
         /// <summary>
         /// Points at <paramref name="target"/> (e.g. a helper at the window giving a hint) until
         /// <see cref="StopPointing"/>: Robo turns part way toward it, then lifts the arm on that side. "Look!"
@@ -190,7 +197,7 @@ namespace CommunityHelpers
         {
             _action = a;
             _actionT = 0f;
-            _actionLen = a switch { Action.Wave => 2.0f, Action.Jump => 0.9f, Action.Yes => 1.2f, Action.ThumbsUp => 1.4f, _ => 0f };
+            _actionLen = a switch { Action.Wave => 2.0f, Action.Jump => 0.9f, Action.Yes => 1.2f, Action.ThumbsUp => 1.4f, Action.Dance => 2.2f, _ => 0f };
             _nextFidget = Time.time + Random.Range(fidgetEvery.x, fidgetEvery.y);
         }
 
@@ -237,7 +244,7 @@ namespace CommunityHelpers
             float squash = 1f;
             Quaternion armL = _armLRest * Quaternion.Euler(armSwing * 0.5f, 0, -6f);
             Quaternion armR = _armRRest * Quaternion.Euler(-armSwing * 0.5f, 0, 6f);
-            float nod = 0f, tilt = 0f;
+            float nod = 0f, tilt = 0f, danceYaw = 0f;
 
             // ---- Action layer
             switch (_action)
@@ -268,6 +275,23 @@ namespace CommunityHelpers
                     float up = Ease(Mathf.InverseLerp(0f, 0.2f, p)) * (1f - Ease(Mathf.InverseLerp(0.8f, 1f, p)));
                     armR = _armRRest * Quaternion.Euler(80f * up, 0, 20f * up);
                     tilt = -10f * up;
+                    break;
+                }
+                case Action.Dance:
+                {
+                    // Shuffle and bounce on the beat with alternating arm pumps, then a spin to finish.
+                    float env = Ease(Mathf.InverseLerp(0f, 0.08f, p)) * (1f - Ease(Mathf.InverseLerp(0.92f, 1f, p)));
+                    float beat = _actionT * Mathf.PI * 2f * 2.4f;  // 2.4 bounces a second
+                    float step = Mathf.Sin(beat * 0.5f);            // left, right, left...
+                    float shuffle = env * (1f - Ease(Mathf.InverseLerp(0.6f, 0.7f, p))); // shuffle stops for the spin
+                    rigOffset = new Vector3(step * 0.018f * shuffle, Mathf.Abs(Mathf.Sin(beat)) * 0.02f * env, 0f);
+                    squash = 1f - 0.05f * Mathf.Max(0f, Mathf.Cos(beat)) * env;
+                    float pump = Mathf.Sin(beat);
+                    armL = _armLRest * Quaternion.Euler(0, 0, -(70f + 55f * pump) * env);
+                    armR = _armRRest * Quaternion.Euler(0, 0, (70f - 55f * pump) * env);
+                    tilt = 12f * step * shuffle;
+                    nod = -6f * Mathf.Abs(pump) * env;
+                    danceYaw = 360f * Ease(Mathf.InverseLerp(0.62f, 0.92f, p));
                     break;
                 }
             }
@@ -324,7 +348,7 @@ namespace CommunityHelpers
             if (mouthOh != null && mouthOh.activeSelf != held > 0.5f) mouthOh.SetActive(held > 0.5f);
 
             rig.localPosition = _rigRest + rigOffset;
-            rig.localRotation = _rigRotRest * Quaternion.Euler(0f, turnYaw, 0f);
+            rig.localRotation = _rigRotRest * Quaternion.Euler(0f, turnYaw + danceYaw, 0f);
             body.localPosition = _bodyRest + Vector3.up * bob;
             body.localRotation = _bodyRotRest * Quaternion.Euler(0, 0, sway * 0.5f);
             body.localScale = new Vector3(2f - squash, squash, 2f - squash);
