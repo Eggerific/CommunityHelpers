@@ -24,3 +24,6 @@ MonoBehaviour:
   laneDone: {fileID: 8300000, guid: 9088d333635dff34587dab2c8ffbdb95, type: 3}
   wrong: {fileID: 8300000, guid: 22e1bd799159150429f3f7f4d6962a40, type: 3}
   fanfare: {fileID: 8300000, guid: 49948e245951401db82f7b29ee0c8a7e, type: 3}
+  fishJump: {fileID: 8300000, guid: 9968432c8c83da940be0badaa56cc536, type: 3}
+  fishSplash: {fileID: 8300000, guid: d011e5e5d0a74a74eab8fc280424acb9, type: 3}
+  fishVolume: 0.8

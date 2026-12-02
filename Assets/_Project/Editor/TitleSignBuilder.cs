@@ -35,6 +35,28 @@ namespace CommunityHelpers.EditorTools
             UIColors.Coral, UIColors.Sun, UIColors.Teal, UIColors.Sky, UIColors.Violet, UIColors.TryAgain, UIColors.YayButton,
         };
 
+        // Ropes tuck just under 1 cm into the ceiling.
+        private static float RopeLen => Room.WallHeight - HangY + 0.008f;
+
+        // A smaller star just above each big one, outside the border. (It used to sit above the border's top
+        // corner, which put it half inside the ceiling.) With its pulse, its top stays ~5 cm under the ceiling.
+        private static Vector3 SmallStarPos(int side) => new(side * (BorderSize.x * 0.5f + 0.13f), 0.27f, -BorderDepth - 0.015f);
+
+        /// <summary>Moves an existing sign's small stars and ropes to where Build puts them now (keeps everything else).</summary>
+        internal static void RefitInPlace(Transform titleSign)
+        {
+            foreach (Transform c in titleSign)
+            {
+                if (c.name != "Rope") continue;
+                c.localPosition = new Vector3(c.localPosition.x, RopeLen * 0.5f, c.localPosition.z);
+                c.localScale = new Vector3(c.localScale.x, RopeLen * 0.5f, c.localScale.z);
+            }
+            var sign = titleSign.Find("Swing/Sign");
+            if (sign == null) return;
+            foreach (Transform c in sign)
+                if (c.name == "StarSmall") c.localPosition = SmallStarPos(c.localPosition.x < 0 ? -1 : 1);
+        }
+
         public static TitleSignAnimator Build(Transform world)
         {
             var root = Group("TitleSign", world, new Vector3(0, HangY, HangZ));
@@ -45,9 +67,8 @@ namespace CommunityHelpers.EditorTools
             var ink = Mat("Ink", UIColors.Ink);
 
             // Two ropes up to the ceiling.
-            float ropeLen = Room.WallHeight - HangY + 0.02f;
             for (int side = -1; side <= 1; side += 2)
-                Cyl("Rope", root, new Vector3(side * BorderSize.x * 0.38f, ropeLen * 0.5f, 0), 0.007f, ropeLen, ink);
+                Cyl("Rope", root, new Vector3(side * BorderSize.x * 0.38f, RopeLen * 0.5f, 0), 0.007f, RopeLen, ink);
 
             // Coral border with marquee bulbs, cream board on top.
             MeshKit.Show("Border", sign, MeshKit.RoundedSlab("Title_Border", BorderSize.x, BorderSize.y, BorderDepth, 0.13f),
@@ -179,9 +200,7 @@ namespace CommunityHelpers.EditorTools
             {
                 var s = MeshKit.Show("Star", sign, mesh, sun, new Vector3(side * (BorderSize.x * 0.5f + 0.17f), 0.02f, -BorderDepth - 0.01f));
                 list.Add(s.transform);
-                // A smaller star tucked above each big one.
-                var s2 = MeshKit.Show("StarSmall", sign, mesh, Mat("Teal", UIColors.Teal, 0.4f),
-                    new Vector3(side * (BorderSize.x * 0.5f - 0.12f), BorderSize.y * 0.5f + 0.1f, -BorderDepth - 0.015f));
+                var s2 = MeshKit.Show("StarSmall", sign, mesh, Mat("Teal", UIColors.Teal, 0.4f), SmallStarPos(side));
                 s2.transform.localScale = Vector3.one * 0.55f;
                 list.Add(s2.transform);
             }

@@ -233,6 +233,43 @@ Btn_<Name>       KidButton3D, PokeInteractable, RayInteractable
 
 After changing a builder script, run **Community Helpers → Build All Scenes** again.
 
+**Changing only the classroom props, title sign, fish bowl or the cheers?** Run **Community Helpers → Update Classroom (props, title sign, fish bowl, cheers) in both scenes** instead. It swaps just `World/ClassroomProps` and `Table/FishBowl`, refits the sign's stars and ropes, and (Game scene only) rebuilds the cheers (`World/Praise` and the two speech bubbles). The Game scene's hand-placed cards and prefabs are kept. **Update Game Table** also rebuilds the cheers, since it makes a new `CardGame`.
+
+### Bubbles the goldfish (both scenes)
+
+A round, open-top glass bowl on the table's back-left corner, with pebbles, a plant and a name card. Bubbles wanders the bowl, wags its tail and blows a bubble now and then. **Look at the bowl** for about half a second and Bubbles swims to the front glass, faces you, wiggles and blows bubbles (then waits 8 s before doing it again).
+
+### Cheers for right cards (Game scene)
+
+After each right card, **Robo and Bubbles take turns** cheering in a speech bubble, the same cream bubble the hint helpers at the window use (`SpeechBubble`, built by `TownPeopleBuilder.BuildBubble`), scaled down for the table:
+
+| Turn | What happens |
+|---|---|
+| Robo (1st, 3rd, …) | "Good job!" (or another line) over Robo, and Robo **dances**: a bouncy side-to-side shuffle with arm pumps, then a spin. |
+| Bubbles (2nd, 4th, …) | Bubbles **jumps out of the bowl** facing you, with a somersault, a splash going out and coming back in (drops, bubbles, a "bloop" and a splash sound). The line ("Fin-tastic!" or another) pops up on the way up. Right after splash-down, Robo dances. |
+
+The last card of the round is left to the end-of-round celebration. Lines never repeat twice in a row.
+
+**Editor tests (Play mode):** **P** places the next card right (CardGame), which sets off the next cheer. **B** makes Bubbles jump, **G** makes Bubbles come say hi.
+
+| I want to change… | File | What to edit |
+|---|---|---|
+| What Robo and Bubbles say, how long a line stays up | `PraiseBuddies` on **World/Praise** (Inspector), defaults in `Scripts/Game/PraiseBuddies.cs` | `roboLines`, `fishLines`, `sayFor`, `danceAfterFish` |
+| Where the bubbles sit and how big they are | `Editor/PraiseBuilder.cs` | `OverRobo`, `OverBowl`, `BubbleScale` |
+| Robo's dance | `Scripts/Menu/RoboController.cs` | `Action.Dance` in `Update` (length in `Begin`) |
+| How high and long Bubbles jumps | `Goldfish` on **Table/FishBowl/Goldfish** (Inspector) | `leapHeight`, `leapAirTime` |
+| How the fish swims, how long you look before it says hi | `Goldfish` (Inspector) | `speed`, `lookAngle`, `lookTime`, `hiCooldown` |
+| Bowl spot and size, the fish's name, the fish's look | `Editor/FishBowlBuilder.cs` | `BowlSpot`, `FishName`, `BuildFish`, `BowlProfile` |
+| Jump and splash sounds, volume | `Assets/Resources/GameAudio.asset` (Bubbles) | `fishJump`, `fishSplash`, `fishVolume` |
+| Re-make those sounds | `Tools/make_fish_sounds.py` (run from the project root: `python Tools/make_fish_sounds.py`) | Synthesized, so no license to track |
+
+**Checking your layout:**
+
+| Command | What it does |
+|---|---|
+| **Community Helpers → Check Scenes for Clipping** | Measures every object in both scenes and lists anything poking more than 1 cm into a wall, the ceiling, a prop or the table. It also checks the table at the lowest and highest heights SeatAnchor can pick (0.45 m and 0.80 m). Report: Console and `Logs/ClipAudit.txt`. Expected overlaps (table legs below the floor, legs on the rug) are listed in `Editor/ClipAudit.cs`. |
+| **Community Helpers → Take Classroom Snapshots** | Renders the Main Menu from the seat (forward, left, right, behind) and a few close-ups and a top-down view to `Logs/Snapshots/*.png`, for checking layout without a headset. |
+
 ---
 
 ## Folders and assets

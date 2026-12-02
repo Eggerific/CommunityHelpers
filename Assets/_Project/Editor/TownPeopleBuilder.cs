@@ -152,7 +152,7 @@ namespace CommunityHelpers.EditorTools
             animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
 
             var head = Group("Head", c, new Vector3(0, PersonHeight * 0.8f, 0));
-            var bubble = BuildBubble(c, PersonHeight, out var text);
+            var bubble = BuildBubble(c, new Vector3(0, PersonHeight + 0.34f, 0), out var text);
             var walker = c.gameObject.AddComponent<TownWalker>();
             walker.EditorSetup(animator, bubble, text, head, PathX, pos.z);
             EditorUtility.SetDirty(walker);
@@ -327,12 +327,13 @@ namespace CommunityHelpers.EditorTools
         }
 
         /// <summary>
-        /// Cream speech bubble with an ink outline and a tail, over the person's head. Built facing -Z;
-        /// TownWalker turns it to face the player. Sized to read from the seat (about 3.5 m away).
+        /// Cream speech bubble with an ink outline and a tail, at localPos under parent (hidden). Built facing -Z;
+        /// TownWalker (or SpeechBubble) turns it to face the player. Sized to read from about 3.5 m away; scale
+        /// it down for closer speakers (PraiseBuilder does for Robo and Bubbles).
         /// </summary>
-        private static Transform BuildBubble(Transform person, float height, out TMPro.TMP_Text text)
+        internal static Transform BuildBubble(Transform parent, Vector3 localPos, out TMPro.TMP_Text text)
         {
-            var bubble = Group("Bubble", person, new Vector3(0, height + 0.34f, 0));
+            var bubble = Group("Bubble", parent, localPos);
             var size = new Vector2(0.84f, 0.38f); // wide enough for a short hint line in big letters
             const float edge = 0.025f;
             var ink = Mat("BubbleEdge", UIColors.BubbleEdge);

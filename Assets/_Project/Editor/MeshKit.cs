@@ -156,6 +156,48 @@ namespace CommunityHelpers.EditorTools
             return d1 >= 0 && d2 >= 0 && d3 >= 0;
         }
 
+        /// <summary>
+        /// Turns a side profile around the Y axis (like a potter's wheel). profile.x = radius, profile.y = height,
+        /// listed bottom to top. Smooth, outward-facing; an open top stays open (e.g. a fish bowl).
+        /// </summary>
+        public static Mesh Lathe(string name, IList<Vector2> profile, int segments = 32)
+        {
+            var verts = new List<Vector3>();
+            var norms = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            int rings = profile.Count;
+            for (int s = 0; s <= segments; s++)
+            {
+                float a = s * Mathf.PI * 2f / segments;
+                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                for (int i = 0; i < rings; i++)
+                {
+                    var p = profile[i];
+                    verts.Add(dir * p.x + Vector3.up * p.y);
+                    // Profile tangent turned outward gives the normal.
+                    var t = profile[Mathf.Min(i + 1, rings - 1)] - profile[Mathf.Max(i - 1, 0)];
+                    var n2 = new Vector2(t.y, -t.x).normalized;
+                    norms.Add((dir * n2.x + Vector3.up * n2.y).normalized);
+                    uvs.Add(new Vector2((float)s / segments, (float)i / (rings - 1)));
+                }
+            }
+            for (int s = 0; s < segments; s++)
+            for (int i = 0; i < rings - 1; i++)
+            {
+                int a = s * rings + i, b = (s + 1) * rings + i;
+                tris.Add(a); tris.Add(a + 1); tris.Add(b);
+                tris.Add(b); tris.Add(a + 1); tris.Add(b + 1);
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            return Save(name, mesh);
+        }
+
         // ------------------------------------------------------------------ assets
 
         private static Mesh Save(string name, Mesh mesh)

@@ -141,6 +141,57 @@ namespace CommunityHelpers.EditorTools
             EditorApplication.Exit(0);
         }
 
+        /// <summary>
+        /// Rebuilds only the classroom props and refits the title sign's stars and ropes in both scenes, in place.
+        /// Everything else (the card game, hand-placed prefabs, wiring) is kept, so this is safe on the Game scene.
+        /// </summary>
+        [MenuItem("Community Helpers/Update Classroom (props, title sign, fish bowl, cheers) in both scenes", priority = 5)]
+        public static void UpdateClassroom()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            string previousScene = EditorSceneManager.GetActiveScene().path;
+            foreach (var path in new[] { ScenePath, GameScenePath })
+            {
+                if (!System.IO.File.Exists(path)) continue;
+                var scene = EditorSceneManager.OpenScene(path);
+                var world = GameObject.Find("World");
+                if (world == null) { Debug.LogError("[MainMenuSceneBuilder] No World in " + path); continue; }
+
+                ClearCache();
+                KenneyKit.ClearCache();
+                var old = world.transform.Find("ClassroomProps");
+                int index = old != null ? old.GetSiblingIndex() : world.transform.childCount;
+                if (old != null) Object.DestroyImmediate(old.gameObject);
+                BuildClassroomProps(world.transform);
+                world.transform.Find("ClassroomProps").SetSiblingIndex(index);
+
+                var sign = world.transform.Find("TitleSign");
+                if (sign != null) TitleSignBuilder.RefitInPlace(sign);
+
+                var table = world.transform.Find("Table");
+                if (table != null)
+                {
+                    var toys = table.Find("Toys"); // the toy cars were removed (team call, Dec 2)
+                    if (toys != null) Object.DestroyImmediate(toys.gameObject);
+                    FishBowlBuilder.Build(table);  // replaces Table/FishBowl
+                }
+                PraiseBuilder.Build(world.transform); // Game scene only: Robo and Bubbles cheer right cards
+
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+                Debug.Log("[MainMenuSceneBuilder] Updated classroom in " + path);
+            }
+            if (!string.IsNullOrEmpty(previousScene)) EditorSceneManager.OpenScene(previousScene);
+        }
+
+        /// <summary>Command line (Unity closed): -executeMethod CommunityHelpers.EditorTools.MainMenuSceneBuilder.UpdateClassroomAndExit</summary>
+        public static void UpdateClassroomAndExit()
+        {
+            UpdateClassroom();
+            AssetDatabase.SaveAssets();
+            EditorApplication.Exit(0);
+        }
+
         private static void BuildGameScene()
         {
             var scene = NewSceneWithWorld(out var rig, out var world, out var table, out _, out _);
@@ -169,6 +220,7 @@ namespace CommunityHelpers.EditorTools
             BuildHelperTown(world);
             BuildClassroomProps(world);
             table = BuildTable(world);
+            FishBowlBuilder.Build(table);
             robo = BuildRobo(table);
             titleSign = TitleSignBuilder.Build(world);
 
@@ -593,7 +645,10 @@ namespace CommunityHelpers.EditorTools
             KenneyKit.SetKitScale(F, "desk", 1, 0.72f); // a desk is 72 cm tall
 
             // Container +Z is each prop's front. Yaw 90 faces +X (into the room from the left wall), -90 from the right wall.
-            float leftWall = -SideWallX + 0.05f, rightWall = SideWallX - 0.05f;
+            // 2 cm off the wall face so the wood trim rail (sticks out 1.5 cm) doesn't poke into prop backs.
+            // Run Community Helpers -> Check Scenes for Clipping after moving anything here.
+            float leftWall = -SideWallX + 0.07f, rightWall = SideWallX - 0.07f;
+            float windowSillFront = BackWallZ - 0.05f - 0.18f; // the sill sticks 18 cm into the room
 
             // Left wall: two tall bookcases with books on top, a toy box and a floor lamp.
             for (int i = 0; i < 2; i++)
@@ -602,7 +657,8 @@ namespace CommunityHelpers.EditorTools
                 bc.localPosition = new Vector3(leftWall + bcSize.z * 0.5f, 0, 0.1f + i * (bcSize.x + 0.1f));
                 KenneyKit.Place(F, "books", props, bc.localPosition + new Vector3(0, bcSize.y, 0), 90f + i * 25f);
             }
-            KenneyKit.Place(F, "cardboardBoxOpen", props, new Vector3(leftWall + 0.35f, 0, 2.2f), 70f);
+            // Toy box turned side-on (0.7 m wide along the wall) between the bookcases and the corner plant.
+            KenneyKit.Place(F, "cardboardBoxOpen", props, new Vector3(leftWall + 0.21f, 0, 1.72f), 90f);
             KenneyKit.Place(F, "lampRoundFloor", props, new Vector3(leftWall + 0.3f, 0, -1.2f), 90f);
             KenneyKit.Place(F, "coatRackStanding", props, new Vector3(leftWall + 0.35f, 0, -1.85f), 0f);
 
@@ -612,16 +668,23 @@ namespace CommunityHelpers.EditorTools
             low.localPosition = new Vector3(rightWall - lowSize.z * 0.5f, 0, 0.4f);
             KenneyKit.Place(F, "books", props, low.localPosition + new Vector3(0, lowSize.y, -0.3f), -80f);
             KenneyKit.Place(F, "pottedPlant", props, new Vector3(rightWall - 0.3f, 0, -0.6f), 0f);
-            KenneyKit.Place(F, "trashcan", props, new Vector3(rightWall - 0.25f, 0, 1.4f), 0f);
+            KenneyKit.Place(F, "trashcan", props, new Vector3(rightWall - 0.23f, 0, 1.05f), 0f);
 
+            // Teacher's desk faces the room with its chair behind it, between the desk and the window.
+            // The chair has to clear the sill, so the desk sits far enough into the room for it.
+            var chair = KenneyKit.Place(F, "chairDesk", props, Vector3.zero, 180f, out var chairSize);
             var desk = KenneyKit.Place(F, "desk", props, Vector3.zero, 180f, out var deskSize);
-            desk.localPosition = new Vector3(rightWall - deskSize.x * 0.5f - 0.05f, 0, BackWallZ - 0.1f - deskSize.z * 0.5f - 0.45f);
-            KenneyKit.Place(F, "chairDesk", props, desk.localPosition + new Vector3(0, 0, deskSize.z * 0.5f + 0.3f), 180f);
+            float chairZ = windowSillFront - 0.06f - chairSize.z * 0.5f;
+            desk.localPosition = new Vector3(rightWall - deskSize.x * 0.5f, 0, chairZ - chairSize.z * 0.5f - 0.02f - deskSize.z * 0.5f);
+            chair.localPosition = new Vector3(desk.localPosition.x, 0, chairZ);
             KenneyKit.Place(F, "books", props, desk.localPosition + new Vector3(-0.3f, deskSize.y, 0), 160f);
             KenneyKit.Place(F, "lampSquareTable", props, desk.localPosition + new Vector3(0.4f, deskSize.y, 0.05f), 200f);
 
-            // Corner plant and window-sill plants.
-            KenneyKit.Place(F, "pottedPlant", props, new Vector3(leftWall + 0.35f, 0, BackWallZ - 0.4f), 30f, 1.2f);
+            // Corner plant: its tall leaves lean one way, so it's turned to lean into the room, then fitted
+            // against the wall and in front of the window sill using its turned size.
+            var corner = KenneyKit.Place(F, "pottedPlant", props, Vector3.zero, 210f, 1.1f);
+            var cb = BoundsInParent(corner);
+            corner.localPosition = new Vector3(leftWall - cb.min.x, 0, windowSillFront - 0.03f - cb.max.z);
             float sillTop = WindowY.x + SillLift, sillZ = BackWallZ - 0.12f;
             string[] small = { "plantSmall1", "plantSmall2", "plantSmall3", "plantSmall1" };
             float[] sillX = { -1.9f, -1.2f, 1.25f, 1.95f };
@@ -629,9 +692,25 @@ namespace CommunityHelpers.EditorTools
                 KenneyKit.Place(F, small[i], props, new Vector3(sillX[i], sillTop, sillZ), i * 60f);
 
             // Rug under the table and two empty kid chairs at the table ends.
-            KenneyKit.Place(F, "rugRectangle", props, new Vector3(0, 0.002f, TableCenterZ), 0f, 1.05f);
-            KenneyKit.Place(F, "chairRounded", props, new Vector3(-TableSize.x * 0.5f - 0.3f, 0, TableCenterZ), 90f);
-            KenneyKit.Place(F, "chairRounded", props, new Vector3(TableSize.x * 0.5f + 0.3f, 0, TableCenterZ), -90f);
+            // The rug stops short of the teacher's desk; the kid chairs sit fully on it, standing on top of it.
+            KenneyKit.Place(F, "rugRectangle", props, new Vector3(0, 0.002f, TableCenterZ), 0f, out var rugSize, 0.9f);
+            float rugTop = 0.002f + rugSize.y;
+            KenneyKit.Place(F, "chairRounded", props, new Vector3(-TableSize.x * 0.5f - 0.22f, rugTop, TableCenterZ), 90f);
+            KenneyKit.Place(F, "chairRounded", props, new Vector3(TableSize.x * 0.5f + 0.22f, rugTop, TableCenterZ), -90f);
+        }
+
+        /// <summary>A placed prop's bounds in its parent's space, after its turn (for fitting it into corners).</summary>
+        private static Bounds BoundsInParent(Transform prop)
+        {
+            var local = KenneyKit.LocalBounds(prop);
+            var m = Matrix4x4.TRS(prop.localPosition, prop.localRotation, prop.localScale);
+            var b = new Bounds(m.MultiplyPoint3x4(local.min), Vector3.zero);
+            for (int i = 1; i < 8; i++)
+                b.Encapsulate(m.MultiplyPoint3x4(new Vector3(
+                    (i & 1) == 0 ? local.min.x : local.max.x,
+                    (i & 2) == 0 ? local.min.y : local.max.y,
+                    (i & 4) == 0 ? local.min.z : local.max.z)));
+            return b;
         }
 
         // ------------------------------------------------------------------ Table
